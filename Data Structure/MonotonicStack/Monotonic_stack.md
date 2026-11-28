@@ -29,10 +29,10 @@ struct MonotonicStack {
     }
 
     // -----------------------------
-    // Index-based functions 
+    // Right-side functions (Next)
     // -----------------------------
 
-    // Next Greater Element Index (Right)
+    // Next Strictly Greater Element Index (Right): a[j] > a[i]
     vector<int> nextGreaterIndex() {
         vector<int> res(n, n); // n = no element
         stack<int> st;
@@ -44,7 +44,19 @@ struct MonotonicStack {
         return res;
     }
 
-    // Next Smaller Element Index (Right)
+    // Next Greater or Equal Element Index (Right): a[j] >= a[i]
+    vector<int> nextGreaterOrEqualIndex() {
+        vector<int> res(n, n);
+        stack<int> st;
+        for (int i = n - 1; i >= 0; i--) {
+            while (!st.empty() && a[st.top()] < a[i]) st.pop();
+            if (!st.empty()) res[i] = st.top();
+            st.push(i);
+        }
+        return res;
+    }
+
+    // Next Strictly Smaller Element Index (Right): a[j] < a[i]
     vector<int> nextSmallerIndex() {
         vector<int> res(n, n);
         stack<int> st;
@@ -56,9 +68,25 @@ struct MonotonicStack {
         return res;
     }
 
-    // Previous Greater Element Index (Left)
+    // Next Smaller or Equal Element Index (Right): a[j] <= a[i]
+    vector<int> nextSmallerOrEqualIndex() {
+        vector<int> res(n, n);
+        stack<int> st;
+        for (int i = n - 1; i >= 0; i--) {
+            while (!st.empty() && a[st.top()] > a[i]) st.pop();
+            if (!st.empty()) res[i] = st.top();
+            st.push(i);
+        }
+        return res;
+    }
+
+    // -----------------------------
+    // Left-side functions (Previous)
+    // -----------------------------
+
+    // Previous Strictly Greater Element Index (Left): a[j] > a[i]
     vector<int> prevGreaterIndex() {
-        vector<int> res(n, -1);
+        vector<int> res(n, -1); // -1 = no element
         stack<int> st;
         for (int i = 0; i < n; i++) {
             while (!st.empty() && a[st.top()] <= a[i]) st.pop();
@@ -68,12 +96,36 @@ struct MonotonicStack {
         return res;
     }
 
-    // Previous Smaller Element Index (Left)
+    // Previous Greater or Equal Element Index (Left): a[j] >= a[i]
+    vector<int> prevGreaterOrEqualIndex() {
+        vector<int> res(n, -1);
+        stack<int> st;
+        for (int i = 0; i < n; i++) {
+            while (!st.empty() && a[st.top()] < a[i]) st.pop();
+            if (!st.empty()) res[i] = st.top();
+            st.push(i);
+        }
+        return res;
+    }
+
+    // Previous Strictly Smaller Element Index (Left): a[j] < a[i]
     vector<int> prevSmallerIndex() {
         vector<int> res(n, -1);
         stack<int> st;
         for (int i = 0; i < n; i++) {
             while (!st.empty() && a[st.top()] >= a[i]) st.pop();
+            if (!st.empty()) res[i] = st.top();
+            st.push(i);
+        }
+        return res;
+    }
+
+    // Previous Smaller or Equal Element Index (Left): a[j] <= a[i]
+    vector<int> prevSmallerOrEqualIndex() {
+        vector<int> res(n, -1);
+        stack<int> st;
+        for (int i = 0; i < n; i++) {
+            while (!st.empty() && a[st.top()] > a[i]) st.pop();
             if (!st.empty()) res[i] = st.top();
             st.push(i);
         }
