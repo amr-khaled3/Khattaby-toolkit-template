@@ -1,53 +1,93 @@
 struct MedianFinder {
-
     priority_queue<int> left;
     priority_queue<int, vector<int>, greater<int>> right;
+    unordered_map<int, int> delayed;
 
+    int leftSize = 0, rightSize = 0;
     long long sumLeft = 0, sumRight = 0;
 
-    void add(int x) {
-
-        if (left.empty() || x <= left.top()) {
-            left.push(x);
-            sumLeft += x;
-        } else {
-            right.push(x);
-            sumRight += x;
+    template <typename T>
+    void prune(T& heap) {
+        while (!heap.empty()) {
+            int num = heap.top();
+            if (delayed.count(num)) {
+                if (--delayed[num] == 0) {
+                    delayed.erase(num);
+                }
+                heap.pop();
+            } else {
+                break;
+            }
         }
-
-        balance();
     }
 
     void balance() {
-
-        while (left.size() > right.size() + 1) {
+        if (leftSize > rightSize + 1) {
             int x = left.top();
             left.pop();
             sumLeft -= x;
+            leftSize--;
 
             right.push(x);
             sumRight += x;
-        }
+            rightSize++;
 
-        while (right.size() > left.size()) {
+            prune(left); 
+        } else if (rightSize > leftSize) {
             int x = right.top();
             right.pop();
             sumRight -= x;
+            rightSize--;
 
             left.push(x);
             sumLeft += x;
+            leftSize++;
+
+            prune(right); 
         }
     }
 
+    void add(int x) {
+        if (left.empty() || x <= left.top()) {
+            left.push(x);
+            sumLeft += x;
+            leftSize++;
+        } else {
+            right.push(x);
+            sumRight += x;
+            rightSize++;
+        }
+        balance();
+    }
+
+    void remove(int x) {
+        delayed[x]++;
+
+        if (x <= left.top()) {
+            sumLeft -= x;
+            leftSize--;
+            if (x == left.top()) {
+                prune(left);
+            }
+        } else {
+            sumRight -= x;
+            rightSize--;
+            if (!right.empty() && x == right.top()) {
+                prune(right);
+            }
+        }
+        balance();
+    }
+
     double median() {
-        if (left.size() == right.size())
-            return (left.top() + right.top()) / 2.0;
+        if (leftSize == rightSize)
+            return ((long long)left.top() + right.top()) / 2.0;
         return left.top();
     }
 
     long long leftSum() const { return sumLeft; }
     long long rightSum() const { return sumRight; }
 
-    int leftCount() const { return left.size(); }
-    int rightCount() const { return right.size(); }
+    int leftCount() const { return leftSize; }
+    int rightCount() const { return rightSize; }
 };
