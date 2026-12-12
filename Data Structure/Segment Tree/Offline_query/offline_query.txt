@@ -1,0 +1,59 @@
+struct Query {
+    int l, r, id;
+    bool operator<(const Query &other) const {
+        return r < other.r;
+    }
+};
+
+
+void solve() {
+    int n; 
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    int q; 
+    cin >> q;
+    vector<Query> queries(q);
+    for (int i = 0; i < q; i++) {
+        cin >> queries[i].l >> queries[i].r;
+        queries[i].l--; // تحويل لـ 0-based
+        queries[i].r--;
+        queries[i].id = i;
+    }
+
+    // خطوة 1: ترتيب الاستعلامات
+    sort(queries.begin(), queries.end());
+
+    SegTree seg(n);
+    map<int, int> last_pos; // أو vector لو الأرقام <= 1e6 للسرعة
+    vector<ll> ans(q);
+
+    int curr_q = 0;
+    // خطوة 2: المرور على المصفوفة (Sweep Line)
+    for (int i = 0; i < n; i++) {
+        
+        // --- [منطقة التعديل حسب المسألة] ---
+        // مثال: حساب عدد العناصر المميزة (Distinct Elements)
+        if (last_pos.count(a[i])) {
+            seg.update(last_pos[a[i]], -1); // إلغاء القديم
+        }
+        seg.update(i, +1); // إضافة الجديد
+        last_pos[a[i]] = i;
+        // ------------------------------------
+
+        // خطوة 3: الإجابة على كل الاستعلامات التي تنتهي عند i
+        while (curr_q < q && queries[curr_q].r == i) {
+            int l = queries[curr_q].l;
+            int r = queries[curr_q].r;
+            
+            ans[queries[curr_q].id] = seg.get(l, r + 1);
+            curr_q++;
+        }
+    }
+
+    // خطوة 4: طباعة الإجابات بالترتيب الأصلي
+    for (int i = 0; i < q; i++) {
+        cout << ans[i] << '\n';
+    }
+}
