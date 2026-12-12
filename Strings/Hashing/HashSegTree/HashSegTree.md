@@ -22,11 +22,14 @@ A C++ Segment Tree (`HashSegTree`) supporting **$O(\log N)$** point character up
 using namespace std;
 
 struct HashSegTree {
-    using ll = long long;
     using Hash = pair<ll, ll>;
 
     static constexpr ll MOD1 = 1'000'000'007LL, BASE1 = 31LL;
     static constexpr ll MOD2 = 1'000'000'009LL, BASE2 = 53LL;
+
+    // Shared global power arrays across all HashSegTree instances
+    static inline vector<ll> pw1 = {1}, pw2 = {1};
+    static inline vector<ll> invPw1 = {1}, invPw2 = {1};
 
     struct Node {
         ll h1, h2;
@@ -34,9 +37,10 @@ struct HashSegTree {
         Node(ll _h1, ll _h2) : h1(_h1), h2(_h2) {}
     };
 
-    int tree_size;
+    int tree_size = 0;
     vector<Node> SegData;
-    vector<ll> pw1, pw2, invPw1, invPw2;
+
+    HashSegTree() = default;
 
     static ll fastPow(ll base, ll exp, ll mod) {
         ll res = 1;
@@ -50,22 +54,36 @@ struct HashSegTree {
     static ll inv(ll x, ll mod) { return fastPow(x, mod - 2, mod); }
     static int charVal(char c) { return c - 'a' + 1; }
 
-    explicit HashSegTree(int n) {
-        tree_size = 1;
-        while (tree_size < n) tree_size *= 2;
-        SegData.assign(2 * tree_size, Node());
+    static void ensurePowers(int max_n) {
+        int cur = (int)pw1.size() - 1;
+        if (cur >= max_n) return;
 
-        pw1.resize(n + 1);    pw2.resize(n + 1);
-        invPw1.resize(n + 1); invPw2.resize(n + 1);
-        pw1[0] = pw2[0] = invPw1[0] = invPw2[0] = 1;
+        pw1.resize(max_n + 1);
+        pw2.resize(max_n + 1);
+        invPw1.resize(max_n + 1);
+        invPw2.resize(max_n + 1);
 
         ll ib1 = inv(BASE1, MOD1), ib2 = inv(BASE2, MOD2);
-        for (int i = 1; i <= n; i++) {
+        for (int i = cur + 1; i <= max_n; i++) {
             pw1[i]    = pw1[i - 1]    * BASE1 % MOD1;
             pw2[i]    = pw2[i - 1]    * BASE2 % MOD2;
             invPw1[i] = invPw1[i - 1] * ib1   % MOD1;
             invPw2[i] = invPw2[i - 1] * ib2   % MOD2;
         }
+    }
+
+    static Hash concat(const Hash &h1, const Hash &h2, int len1) {
+        ensurePowers(len1);
+        ll c1 = (h1.first  + h2.first  % MOD1 * pw1[len1]) % MOD1;
+        ll c2 = (h1.second + h2.second % MOD2 * pw2[len1]) % MOD2;
+        return {c1, c2};
+    }
+
+    explicit HashSegTree(int n) {
+        ensurePowers(n);
+        tree_size = 1;
+        while (tree_size < n) tree_size *= 2;
+        SegData.assign(2 * tree_size, Node());
     }
 
     Node merge(const Node &lf, const Node &ri) const {
@@ -118,6 +136,7 @@ struct HashSegTree {
         return merge(lf, ri);
     }
 
+    // Half-open interval [l, r)
     Hash substringHash(int l, int r) const {
         Node res = get(l, r, 0, 0, tree_size);
         ll h1 = res.h1 * invPw1[l] % MOD1;
@@ -125,6 +144,7 @@ struct HashSegTree {
         return {h1, h2};
     }
 };
+
 ```
 
 ---
