@@ -1,6 +1,6 @@
-# Prefix Tree (Trie) with Autocomplete Usage Guide
+# Upsert Autocomplete & Frequency-Tracking Prefix Trie Usage Guide
 
-A C++ pointer-based **Trie** (`Trie`) for lowercase English strings (`'a'`–`'z'`) that supports exact word counting, prefix counting, and **$O(\vert{}P\vert{})$ autocomplete queries** returning the highest-frequency word (with lexicographical tie-breaking) for any given prefix.
+An updated dynamic C++ **Prefix Tree (Trie)** (`Trie`) with **upsert semantics** (`insert(s, freq)` cleanly overwrites or removes existing frequencies) and **root-level tracking** (`root->prefix`, `root->bestWord`, `root->bestFreq`), supporting **$O(\vert{}S\vert{} \cdot \Sigma)$** frequency updates and deletions alongside **$O(\vert{}S\vert{})$** global (`query("")`) and prefix (`query(s)`) autocomplete queries.
 
 ---
 
@@ -8,12 +8,11 @@ A C++ pointer-based **Trie** (`Trie`) for lowercase English strings (`'a'`–`'z
 
 | Operation | Time Complexity | Space Complexity | Notes |
 | :--- | :--- | :--- | :--- |
-| **`insert(s, freq)`** | $O(\Vert{}s\Vert{}^2)$ worst-case | $O(\Vert{}s\Vert{}^2)$ worst-case | $O(\Vert{}s\Vert{})$ pointer traversal, plus $O(\Vert{}s\Vert{})$ string copy/comparison when updating `bestWord`. |
-| **`query(s)`** | $O(\Vert{}s\Vert{})$ | $O(1)$ | Returns `{bestWord, bestFreq}` among all inserted words having prefix `s`. |
-| **`countWordsEqualTo(s)`** | $O(\Vert{}s\Vert{})$ | $O(1)$ | Returns the exact number of times `s` was inserted. |
-| **`countWordsStartingWith(s)`** | $O(\Vert{}s\Vert{})$ | $O(1)$ | Returns the total count of inserted words that start with prefix `s`. |
-
-*(Total trie memory across $N$ strings of total length $L$ is $O(L \cdot \Sigma + L^2)$ where $\Sigma = 26$, due to storing `bestWord` at each prefix node.)*
+| **`insert(s, freq)`** | $O(\Vert{}S\Vert{})$ (new) / $O(\Vert{}S\Vert{} \cdot \Sigma)$ (update) | $O(\Vert{}S\Vert{} \cdot \Sigma)$ | Inserts `s` with frequency `freq`, updates `s` if already present, or removes `s` if `freq <= 0`. |
+| **`remove(s)`** | $O(\Vert{}S\Vert{} \cdot \Sigma)$ | $O(\Vert{}S\Vert{})$ | Deletes `s`, frees nodes with `prefix == 0`, and recomputes `bestWord` bottom-up up to `root`. |
+| **`query(s)`** | $O(\Vert{}S\Vert{})$ | $O(1)$ | Returns `{bestWord, bestFreq}` for prefix `s` (pass `""` for the global best word across the entire Trie). |
+| **`countWordsEqualTo(s)`** | $O(\Vert{}S\Vert{})$ | $O(1)$ | Returns `1` if `s` is currently active in the Trie, `0` otherwise. |
+| **`countWordsStartingWith(s)`** | $O(\Vert{}S\Vert{})$ | $O(1)$ | Returns total active words starting with `s` (pass `""` for total words in the Trie). |
 
 ---
 
@@ -26,7 +25,7 @@ struct Trie {
     struct Node {
         Node *ch[26];
         int endCount;
-        int minDepth;
+        int endFreq;
         int prefix;
 
         int bestFreq;
@@ -35,9 +34,8 @@ struct Trie {
         Node() {
             memset(ch, 0, sizeof ch);
             endCount = 0;
+            endFreq = 0;
             prefix = 0;
-            minDepth = INT_MAX;
-
             bestFreq = 0;
             bestWord = "";
         }
@@ -45,62 +43,130 @@ struct Trie {
 
     Node *root = new Node();
 
+    bool isBetter(const string &candWord, int candFreq, const string &curWord, int curFreq) const {
+        if (candFreq == 0) return false;
+        if (candFreq != curFreq) return candFreq > curFreq;
+        return curWord.empty() || candWord < curWord;
+    }
+
+    void recomputeBest(Node *node, const string &currentPrefix) {
+        node->bestFreq = 0;
+        node->bestWord = "";
+
+        if (node->endCount > 0) {
+            node->bestFreq = node->endFreq;
+            node->bestWord = currentPrefix;
+        }
+
+        for (int i = 0; i < 26; i++) {
+            Node *child = node->ch[i];
+            if (child && isBetter(child->bestWord, child->bestFreq, node->bestWord, node->bestFreq)) {
+                node->bestFreq = child->bestFreq;
+                node->bestWord = child->bestWord;
+            }
+        }
+    }
+
+    // Inserts s with frequency `freq` (if s already exists, updates its frequency cleanly)
     void insert(const string &s, int freq) {
+        if (freq <= 0) {
+            remove(s);
+            return;
+        }
+        if (countWordsEqualTo(s) > 0) {
+            remove(s);
+        }
+
         Node *cur = root;
+        cur->prefix++;
+        if (isBetter(s, freq, cur->bestWord, cur->bestFreq)) {
+            cur->bestFreq = freq;
+            cur->bestWord = s;
+        }
 
         for (char c : s) {
             int idx = c - 'a';
-
             if (!cur->ch[idx])
                 cur->ch[idx] = new Node();
 
             cur = cur->ch[idx];
-
             cur->prefix++;
 
-            if (freq > cur->bestFreq ||
-                (freq == cur->bestFreq && (cur->bestWord.empty() || s < cur->bestWord))) {
+            if (isBetter(s, freq, cur->bestWord, cur->bestFreq)) {
                 cur->bestFreq = freq;
                 cur->bestWord = s;
             }
         }
 
-        cur->endCount++;
+        cur->endCount = 1;
+        cur->endFreq = freq;
     }
 
-    pair<string, int> query(const string &s) {
+    bool remove(const string &s) {
+        if (countWordsEqualTo(s) == 0) return false;
+
+        vector<Node*> path;
         Node *cur = root;
 
         for (char c : s) {
             int idx = c - 'a';
-
-            if (!cur->ch[idx])
-                return {"", 0};
-
             cur = cur->ch[idx];
+            path.push_back(cur);
         }
 
+        cur->endCount = 0;
+        cur->endFreq = 0;
+
+        root->prefix--;
+        for (Node *node : path) {
+            node->prefix--;
+        }
+
+        string currentPrefix = s;
+        for (int i = (int)path.size() - 1; i >= 0; i--) {
+            Node *node = path[i];
+            Node *parent = (i == 0) ? root : path[i - 1];
+            int charIdx = s[i] - 'a';
+
+            if (node->prefix == 0) {
+                delete node;
+                parent->ch[charIdx] = nullptr;
+            } else {
+                recomputeBest(node, currentPrefix);
+            }
+            currentPrefix.pop_back();
+        }
+
+        recomputeBest(root, "");
+        return true;
+    }
+
+    pair<string, int> query(const string &s) const {
+        Node *cur = root;
+        for (char c : s) {
+            int idx = c - 'a';
+            if (!cur->ch[idx])
+                return {"", 0};
+            cur = cur->ch[idx];
+        }
         return {cur->bestWord, cur->bestFreq};
     }
 
-    LL countWordsEqualTo(const string &s) {
+    LL countWordsEqualTo(const string &s) const {
         Node *cur = root;
         for (char c : s) {
             int idx = c - 'a';
-            if (!cur->ch[idx]) {
-                return 0;
-            }
+            if (!cur->ch[idx]) return 0;
             cur = cur->ch[idx];
         }
         return cur->endCount;
     }
 
-    LL countWordsStartingWith(const string &s) {
+    LL countWordsStartingWith(const string &s) const {
         Node *cur = root;
         for (char c : s) {
             int idx = c - 'a';
-            if (!cur->ch[idx])
-                return 0;
+            if (!cur->ch[idx]) return 0;
             cur = cur->ch[idx];
         }
         return cur->prefix;
@@ -112,28 +178,30 @@ struct Trie {
 
 ## Usage
 
-### 1. Insert Words with Frequencies (`insert`)
-Pass each lowercase word along with its weight/frequency:
+### 1. Insert, Update Frequency (Upsert), & Auto-Delete (`freq <= 0`)
+Calling `insert(s, newFreq)` on an existing word automatically removes the stale entry and propagates the new frequency cleanly:
 ```cpp
-Trie trie;
-trie.insert("apple", 10);
-trie.insert("app", 15);
-trie.insert("apricot", 15);
-trie.insert("apple", 10);
+Trie tr;
+tr.insert("apple", 10);
+tr.insert("banana", 12);
+
+// Global best word across the entire Trie (empty prefix "")
+auto [topWord, topFreq] = tr.query(""); // {"banana", 12}
+
+// Update "apple" to frequency 15 -> now beats "banana"
+tr.insert("apple", 15);
+auto [newTop, newFreq] = tr.query("");  // {"apple", 15}
+
+// Setting frequency <= 0 automatically removes the word
+tr.insert("apple", 0);
+auto [afterDel, freq] = tr.query("");   // {"banana", 12}
 ```
 
-### 2. Autocomplete Best Match (`query`)
-Retrieve the most frequent word starting with a given prefix (ties break toward the lexicographically smaller string):
+### 2. Prefix Autocomplete & Total Active Word Count
 ```cpp
-auto [word1, f1] = trie.query("ap");   // {"app", 15} ("app" < "apricot")
-auto [word2, f2] = trie.query("appl"); // {"apple", 10}
-auto [word3, f3] = trie.query("cat");  // {"", 0} (prefix not found)
-```
-
-### 3. Exact & Prefix Counts
-```cpp
-LL exact = trie.countWordsEqualTo("apple");        // 2
-LL pref  = trie.countWordsStartingWith("ap");      // 4
+tr.insert("ball", 12);
+auto [bestB, freqB] = tr.query("ba");          // {"ball", 12} ("ball" < "banana")
+LL totalWords = tr.countWordsStartingWith(""); // 2 ("ball", "banana")
 ```
 
 ---
@@ -144,26 +212,30 @@ LL pref  = trie.countWordsStartingWith("ap");      // 4
 #include <bits/stdc++.h>
 using namespace std;
 
-using LL = long long;
-
-// Paste Trie struct here
+// Paste LL and Trie struct here
 
 int main() {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
 
-    Trie trie;
-    trie.insert("codeforces", 50);
-    trie.insert("code", 80);
-    trie.insert("coder", 80);
-    trie.insert("contest", 30);
+    Trie tr;
+    tr.insert("algo", 5);
+    tr.insert("algorithm", 8);
+    tr.insert("algebra", 8);
 
-    auto [bestWord, bestFreq] = trie.query("cod");
-    cout << bestWord << " (" << bestFreq << ")\n"; // code (80)
+    // Tie at freq 8 -> "algebra" < "algorithm"
+    auto r1 = tr.query("alg");
+    cout << r1.first << " " << r1.second << "\n"; // algebra 8
 
-    cout << "Exact 'code': " << trie.countWordsEqualTo("code") << "\n";        // 1
-    cout << "Prefix 'co': " << trie.countWordsStartingWith("co") << "\n";      // 4
-    cout << "Prefix 'xyz': " << trie.countWordsStartingWith("xyz") << "\n";    // 0
+    // Downgrade "algebra" to freq 3 -> "algorithm" becomes best
+    tr.insert("algebra", 3);
+    auto r2 = tr.query("alg");
+    cout << r2.first << " " << r2.second << "\n"; // algorithm 8
+
+    // Global queries with empty string ""
+    cout << "Total words: " << tr.countWordsStartingWith("") << "\n"; // 3
+    auto globalBest = tr.query("");
+    cout << "Global best: " << globalBest.first << " (" << globalBest.second << ")\n"; // algorithm (8)
 
     return 0;
 }
@@ -173,7 +245,9 @@ int main() {
 
 ## Important Notes
 
-1. **Duplicate Insertions Do Not Accumulate `freq`:** Calling `insert("apple", 10)` twice increments `endCount` and `prefix` by `2`, while `bestFreq` compares the individual `freq` argument passed on each call rather than summing historical frequencies of `"apple"`. If a problem gives words one by one and asks for total occurrence frequency, pre-aggregate counts in a `map<string, int>` first, then insert each unique word once with its total count.
-2. **Memory & Speed Optimization for Long Strings:** Storing `string bestWord` at every node takes $O(|s|^2)$ memory and copy time per insertion. If total input length $\sum |s| > 10^5$ with long single words, store `int bestId` (an index into a global `vector<string> words`) instead of copying `string` into every Trie node.
-3. **Empty String Query (`query("")`):** Because `root->prefix` and `root->bestWord` are not updated inside the loop, `query("")` returns `{"", 0}` and `countWordsStartingWith("")` returns `0`.
-4. **Character Set Restriction:** `int idx = c - 'a'` assumes strictly lowercase `'a'`–`'z'`. Adjust `ch[26]` and index mapping if uppercase letters or digits are included.
+1. **Key Improvements Over the Previous Version:**
+   * **Clean Frequency Overwrites (Upsert):** Calling `insert(s, freq)` when `s` already exists first calls `remove(s)` so old higher frequencies never linger as "ghost" winners in ancestor `bestFreq` / `bestWord` fields.
+   * **Root Node Maintenance:** `root->prefix` and `recomputeBest(root, "")` are updated on every `insert` and `remove`, making empty-string queries `query("")` and `countWordsStartingWith("")` valid $O(1)$ global queries.
+   * **Set Semantics (`endCount` is `0` or `1`):** Each distinct string `s` represents a unique dictionary key with a single current frequency `endFreq`.
+2. **Accumulating Frequencies Instead of Overwriting:** If a problem asks to **add** `delta` to a word's existing frequency rather than replacing it, look up `int curFreq = (countWordsEqualTo(s) ? query(s).second : 0);` and call `insert(s, curFreq + delta);`.
+3. **Memory Limit Warning on Long Strings:** Because every node stores `string bestWord`, inserting $N$ words of length $L$ uses $O(N \cdot L^2)$ memory in the worst case (e.g., $N = 10^4, L = 10^4 \implies \text{MLE}$). If $\sum |S|$ is large with long strings, replace `string bestWord` with `int bestId` referencing a global `vector<string> words` (and array-backed nodes `vector<Node> pool` instead of `new` / `delete`).
