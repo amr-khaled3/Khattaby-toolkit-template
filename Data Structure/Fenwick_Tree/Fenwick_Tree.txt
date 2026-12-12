@@ -1,0 +1,52 @@
+using ll = long long;
+
+struct FenwickTree {
+    int n;
+    vector<ll> bit1, bit2;
+
+    FenwickTree(int n) : n(n), bit1(n + 2, 0), bit2(n + 2, 0) {}
+
+    FenwickTree(const vector<ll>& a) : FenwickTree((int)a.size()) {
+        for (int i = 0; i < n; i++) {
+            add(i, i, a[i]);
+        }
+    }
+
+    void add(vector<ll>& bit, int idx, ll val) {
+        for (; idx <= n; idx += idx & -idx) {
+            bit[idx] += val;
+        }
+    }
+
+    ll query(const vector<ll>& bit, int idx) const {
+        ll res = 0;
+        for (; idx > 0; idx -= idx & -idx) {
+            res += bit[idx];
+        }
+        return res;
+    }
+
+    void add(int l, int r, ll val) {
+        if (l > r) return;
+        l++, r++;
+        add(bit1, l, val);
+        add(bit1, r + 1, -val);
+        add(bit2, l, val * (l - 1));
+        add(bit2, r + 1, -val * r);
+    }
+
+    void add(int idx, ll val) {
+        add(idx, idx, val);
+    }
+
+    ll query(int idx) const {
+        if (idx < 0) return 0;
+        idx++;
+        return idx * query(bit1, idx) - query(bit2, idx);
+    }
+
+    ll query(int l, int r) const {
+        if (l > r) return 0;
+        return query(r) - query(l - 1);
+    }
+};
